@@ -21,6 +21,8 @@ public class ClientFear {
 
     /** Расстояние до ближайшего монстра, обновляется каждый тик в ClientEvents. */
     public static double nearestDist = Double.MAX_VALUE;
+    /** Гонится ли ближайший монстр за игроком прямо сейчас (для глитч-эффектов). */
+    public static boolean chasing = false;
     private static float shown = 0F;
 
     @Mod.EventBusSubscriber(modid = HorrorMod.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)

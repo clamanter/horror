@@ -60,6 +60,7 @@ public class StalkerEntity extends Monster {
     private static final double LOSE_DIST = 90.0D;
     /** Если монстр отстал дальше (блоки) или застрял — он телепортируется поближе к игроку (за укрытие). */
     private static final double RELOCATE_DIST = 45.0D;
+    private static final double FOLLOW_RANGE = 96.0D;
     private static final EntityDataAccessor<Integer> VARIANT =
             SynchedEntityData.defineId(StalkerEntity.class, EntityDataSerializers.INT);
     /** Бежит ли монстр за игроком сейчас (синхронизируется с клиентом — по нему играет музыка погони). */
@@ -156,6 +157,9 @@ public class StalkerEntity extends Monster {
             return;
         }
 
+        // каждые полсекунды выбираем ближайшего живого игрока (не держимся за одного)
+        if (this.tickCount % 10 == 0) retargetNearest();
+
         ServerPlayer sp = null;
         if (this.getTarget() instanceof ServerPlayer p && p.isAlive() && !p.isCreative() && !p.isSpectator()) {
             sp = p;
@@ -171,6 +175,24 @@ public class StalkerEntity extends Monster {
         } else {
             hideLogic(sp);
         }
+    }
+
+    /** Переключает цель на ближайшего игрока. Чтобы не метаться между двумя равноудалёнными — нужен выигрыш по расстоянию ~10%. */
+    private void retargetNearest() {
+        ServerPlayer best = null;
+        double bestSq = FOLLOW_RANGE * FOLLOW_RANGE;
+        for (ServerPlayer p : ((ServerLevel) this.level()).players()) {
+            if (!p.isAlive() || p.isCreative() || p.isSpectator()) continue;
+            double dd = this.distanceToSqr(p);
+            if (dd < bestSq) { bestSq = dd; best = p; }
+        }
+        if (best == null || best == this.getTarget()) return;
+        if (this.getTarget() instanceof ServerPlayer cur && cur.isAlive() && !cur.isCreative() && !cur.isSpectator()
+                && bestSq > this.distanceToSqr(cur) * 0.81D) {
+            return;     // текущий почти так же близко — не переключаемся
+        }
+        this.setTarget(best);
+        stuckTicks = 0; seenTicks = 0; noCoverTicks = 0;
     }
 
     // ---------- Погоня ----------
@@ -209,6 +231,7 @@ public class StalkerEntity extends Monster {
         }
 
         breakObstacles(sp, stuckTicks >= 10);
+        verticalAssist(sp);
 
         boolean los = this.hasLineOfSight(sp);
         double speed = (los && d < 20.0D) ? LUNGE_MULT : 1.0D;
@@ -228,6 +251,75 @@ public class StalkerEntity extends Monster {
         if (leapCooldown > 0) leapCooldown--;
         tryLeap(sp, d);
         this.getLookControl().setLookAt(sp);
+    }
+
+    /**
+     * Игрок выше монстра. Если выше 1.5 блока — копаем лестницу и шахту вверх (под землёй это единственный путь),
+     * а если выше 3 блоков и мы в зоне прыжка (до 12 блоков по горизонтали) — прыгаем ровно туда, где игрок.
+     */
+    private void verticalAssist(ServerPlayer sp) {
+        double up = sp.getY() - this.getY();
+        if (up <= 1.5D) return;
+
+        double dx = sp.getX() - this.getX(), dz = sp.getZ() - this.getZ();
+        double hd = Math.sqrt(dx * dx + dz * dz);
+        if (hd < 1.5D) {                         // игрок прямо над нами — лестницу копаем в сторону, куда смотрим
+            dx = this.getDirection().getStepX(); dz = this.getDirection().getStepZ();
+        } else { dx /= hd; dz /= hd; }
+
+        int need = (int) Math.min(Math.ceil(up) + 1.0D, 6.0D);
+        if (net.minecraftforge.event.ForgeEventFactory.getMobGriefingEvent(this.level(), this)) {
+            // шахта над головой
+            for (int dy = 2; dy <= need; dy++) breakAt(this.getX(), this.getY() + dy + 0.1D, this.getZ());
+            // ступени: блок на уровне ног оставляем (это ступенька), над ним освобождаем 3 блока
+            for (int dy = 1; dy <= 3; dy++) breakAt(this.getX() + dx * 0.8D, this.getY() + dy + 0.1D, this.getZ() + dz * 0.8D);
+            for (int dy = 2; dy <= 4; dy++) breakAt(this.getX() + dx * 1.6D, this.getY() + dy + 0.1D, this.getZ() + dz * 1.6D);
+        }
+
+        if (up > 3.0D && hd <= 12.0D && leapCooldown <= 0 && this.onGround()
+                && columnClear((int) Math.min(Math.ceil(up) + 2.0D, 8.0D))) {
+            leapTo(up, hd, hd < 0.5D ? 0.0D : dx, hd < 0.5D ? 0.0D : dz);
+        }
+    }
+
+    /** Свободен ли столб над головой до высоты h блоков. */
+    private boolean columnClear(int h) {
+        for (int dy = 2; dy <= h; dy++) {
+            BlockPos pos = BlockPos.containing(this.getX(), this.getY() + dy + 0.1D, this.getZ());
+            if (!this.level().getBlockState(pos).getCollisionShape(this.level(), pos).isEmpty()) return false;
+        }
+        return true;
+    }
+
+    /** Подъём (в блоках) за ticks тиков при начальной вертикальной скорости vy: гравитация 0.08, сопротивление 0.98. */
+    private static double rise(double vy, int ticks) {
+        double y = 0.0D, v = vy;
+        for (int i = 0; i < ticks; i++) { y += v; v = (v - 0.08D) * 0.98D; }
+        return y;
+    }
+
+    /** Баллистический прыжок: скорость подбирается так, чтобы приземлиться там, где стоит игрок (hd блоков по горизонтали, up блоков вверх). */
+    private boolean leapTo(double up, double hd, double dx, double dz) {
+        int ticks = 10;
+        double v0;
+        while (true) {                                   // горизонтальный путь за T тиков = v0 * (1 - 0.91^T) / 0.09
+            v0 = hd * 0.09D / (1.0D - Math.pow(0.91D, ticks));
+            if (v0 <= 1.3D || ticks >= 50) break;
+            ticks++;
+        }
+        double target = up + 0.4D;
+        double lo = 0.2D, hi = 3.0D;
+        if (rise(hi, ticks) < target) return false;      // слишком высоко даже для максимального прыжка
+        for (int i = 0; i < 24; i++) {
+            double mid = (lo + hi) / 2.0D;
+            if (rise(mid, ticks) < target) lo = mid; else hi = mid;
+        }
+        this.getNavigation().stop();
+        this.setDeltaMovement(dx * v0, hi, dz * v0);
+        this.hasImpulse = true;
+        this.getJumpControl().jump();
+        leapCooldown = 30;
+        return true;
     }
 
     /** Сколько блоков подряд стоит впереди (от уровня ног), 0 — путь свободен. */

@@ -16,7 +16,7 @@ public class ClientEvents {
     private static final Logger LOGGER = LogUtils.getLogger();
     /** Пока true — мод пишет в чат отладочные сообщения (версия мода и запуск музыки). Для релиза поставьте false. */
     public static final boolean DEBUG = false;
-    public static final String VERSION = "1.4.1";
+    public static final String VERSION = "1.5.0";
 
     private static ChaseSoundInstance chase;
     private static boolean announced;
@@ -30,7 +30,7 @@ public class ClientEvents {
             if (e.phase != TickEvent.Phase.END) return;
             Minecraft mc = Minecraft.getInstance();
             if (mc.player == null || mc.level == null) {
-                chase = null; announced = false; ClientFear.nearestDist = Double.MAX_VALUE; return;
+                chase = null; announced = false; ClientFear.nearestDist = Double.MAX_VALUE; ClientFear.chasing = false; return;
             }
 
             if (DEBUG && !announced) {
@@ -56,6 +56,7 @@ public class ClientEvents {
                 phraseCooldown = 100 + mc.player.getRandom().nextInt(100);
             }
             ClientFear.nearestDist = best == Double.MAX_VALUE ? best : Math.sqrt(best);
+            ClientFear.chasing = nearestChasing;
 
             if (chase != null && !mc.getSoundManager().isActive(chase)) chase = null;   // доиграл/остановлен
             if (chase != null || best == Double.MAX_VALUE || ClientScare.isActive()) return;
