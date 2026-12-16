@@ -17,7 +17,11 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.sounds.SoundSource;
+import com.horrormod.HorrorMod;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
+import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
@@ -50,6 +54,12 @@ public class StalkerEntity extends Monster {
     /** Как часто (тики) монстр, пока его не видно, перебегает в укрытие поближе к игроку. */
     public static final int APPROACH_INTERVAL = 140;
     private static final int COVER_SAMPLES = 28;
+    /** Во время погони при прямой видимости монстр делает рывок: скорость x LUNGE_MULT. */
+    private static final double LUNGE_MULT = 1.15D;
+    /** Если игрок дальше (блоки) — монстр теряет его и снова прячется. */
+    private static final double LOSE_DIST = 90.0D;
+    /** Если монстр отстал дальше (блоки) или застрял — он телепортируется поближе к игроку (за укрытие). */
+    private static final double RELOCATE_DIST = 45.0D;
     private static final EntityDataAccessor<Integer> VARIANT =
             SynchedEntityData.defineId(StalkerEntity.class, EntityDataSerializers.INT);
 
@@ -59,19 +69,28 @@ public class StalkerEntity extends Monster {
     private boolean chasing = false;
     private int seenTicks = 0;
     private int hideTimer = 0;
+    private int stuckTicks = 0;
+    private int relocateCooldown = 0;
+    @Nullable
+    private Vec3 lastPos;
     @Nullable
     private Vec3 cover;
 
     public StalkerEntity(EntityType<? extends Monster> type, Level level) {
         super(type, level);
         this.xpReward = 0;
+        this.setMaxUpStep(1.1F);                 // поднимается на блок без прыжка
+        if (this.getNavigation() instanceof GroundPathNavigation nav) {
+            nav.setCanOpenDoors(true);
+            nav.setCanFloat(true);
+        }
     }
 
     public static AttributeSupplier.Builder createAttributes() {
         return Monster.createMonsterAttributes()
                 .add(Attributes.MAX_HEALTH, 20.0D)
-                .add(Attributes.MOVEMENT_SPEED, 0.26D)   // быстрее ходьбы игрока, но медленнее бега (спринтом можно убежать)
-                .add(Attributes.FOLLOW_RANGE, 64.0D);
+                .add(Attributes.MOVEMENT_SPEED, 0.31D)   // быстрее спринта игрока (рывок ещё быстрее)
+                .add(Attributes.FOLLOW_RANGE, 96.0D);
     }
 
     @Override
@@ -98,6 +117,7 @@ public class StalkerEntity extends Monster {
     @Override
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
+        this.goalSelector.addGoal(1, new OpenDoorGoal(this, false));
         this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, false));
     }
 
@@ -136,14 +156,70 @@ public class StalkerEntity extends Monster {
         }
 
         if (chasing) {
-            // Погоня
-            this.getNavigation().moveTo(sp, 1.0D);
-            if (this.distanceToSqr(sp) <= CATCH_DISTANCE * CATCH_DISTANCE) {
-                startScare(sp);
-            }
+            chaseLogic(sp);
         } else {
             hideLogic(sp);
         }
+    }
+
+    // ---------- Погоня ----------
+
+    private void chaseLogic(ServerPlayer sp) {
+        double d = Math.sqrt(this.distanceToSqr(sp));
+        if (d <= CATCH_DISTANCE) { startScare(sp); return; }
+
+        // потерял игрока — возвращается к пряткам
+        if (d > LOSE_DIST) {
+            chasing = false; seenTicks = 0; hideTimer = 0;
+            this.getNavigation().stop();
+            return;
+        }
+
+        if (relocateCooldown > 0) relocateCooldown--;
+
+        // детектор застревания: за секунду почти не сдвинулся
+        if (this.tickCount % 20 == 0) {
+            if (lastPos != null && this.position().distanceToSqr(lastPos) < 1.0D && d > 4.0D) stuckTicks += 20;
+            else stuckTicks = 0;
+            lastPos = this.position();
+        }
+        // отстал или застрял — появляется ближе к игроку, вне поля зрения
+        if (relocateCooldown == 0 && (stuckTicks >= 60 || d > RELOCATE_DIST)) {
+            if (relocate(sp)) { relocateCooldown = 200; stuckTicks = 0; return; }
+        }
+
+        boolean los = this.hasLineOfSight(sp);
+        double speed = (los && d < 20.0D) ? LUNGE_MULT : 1.0D;
+        if (los && d < 12.0D) {
+            // рядом и видит игрока — бежит напрямую, без пересчёта пути
+            this.getNavigation().stop();
+            this.getMoveControl().setWantedPosition(sp.getX(), sp.getY(), sp.getZ(), speed);
+        } else if (this.tickCount % 3 == 0 || this.getNavigation().isDone()) {
+            this.getNavigation().moveTo(sp, speed);
+        }
+        this.getLookControl().setLookAt(sp);
+    }
+
+    /** Телепорт на 18-28 блоков от игрока в точку, которую он не видит. */
+    private boolean relocate(ServerPlayer sp) {
+        ServerLevel lvl = (ServerLevel) this.level();
+        Vec3 eye = sp.getEyePosition();
+        for (int i = 0; i < 30; i++) {
+            double ang = this.random.nextDouble() * Math.PI * 2;
+            double r = 18.0D + this.random.nextDouble() * 10.0D;
+            int x = Mth.floor(sp.getX() + Math.cos(ang) * r);
+            int z = Mth.floor(sp.getZ() + Math.sin(ang) * r);
+            BlockPos g = lvl.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, new BlockPos(x, 0, z));
+            Vec3 p = new Vec3(x + 0.5D, g.getY(), z + 0.5D);
+            if (!lvl.getBlockState(g.below()).blocksMotion()) continue;
+            if (!hiddenFrom(eye, p, sp)) continue;
+            if (!lvl.noCollision(this, this.getBoundingBox().move(p.x - getX(), p.y - getY(), p.z - getZ()))) continue;
+            this.moveTo(p.x, p.y, p.z, this.getYRot(), this.getXRot());
+            this.getNavigation().stop();
+            lvl.playSound(null, p.x, p.y, p.z, HorrorMod.SPAWN_SOUND.get(), SoundSource.HOSTILE, 3.0F, 1.0F);
+            return true;
+        }
+        return false;
     }
 
     // ---------- Прятки за деревьями и блоками ----------

@@ -11,16 +11,24 @@ import net.minecraft.util.Mth;
 /** Звук погони: зациклен, громкость растёт по мере приближения монстра. */
 public class ChaseSoundInstance extends AbstractTickableSoundInstance {
     /** Дальше этого расстояния (блоки) звук не слышен вообще. */
-    public static final float HEAR_DISTANCE = 48.0F;
-    private static final float MIN_VOLUME = 0.02F;
+    public static final float HEAR_DISTANCE = 64.0F;
+    /** Тише этого звук не опускается, пока монстр в зоне слышимости. */
+    private static final float MIN_VOLUME = 0.08F;
 
-    public ChaseSoundInstance() {
-        super(HorrorMod.CHASE_SOUND.get(), SoundSource.HOSTILE, SoundInstance.createUnseededRandom());
+    public ChaseSoundInstance(float startVolume) {
+        super(HorrorMod.CHASE_SOUND.get(), SoundSource.MASTER, SoundInstance.createUnseededRandom());
         this.looping = true;
         this.delay = 0;
-        this.volume = MIN_VOLUME;
+        this.volume = startVolume;
+        this.pitch = 1.0F;
         this.relative = true;                       // звучит "в голове", не привязан к позиции
         this.attenuation = SoundInstance.Attenuation.NONE;
+    }
+
+    /** Громкость по расстоянию: далеко — тихо, вплотную — максимум. */
+    public static float volumeFor(double distance) {
+        float closeness = Mth.clamp(1.0F - (float) distance / HEAR_DISTANCE, 0.0F, 1.0F);
+        return Mth.clamp(MIN_VOLUME + (1.0F - MIN_VOLUME) * (float) Math.pow(closeness, 1.5D), MIN_VOLUME, 1.0F);
     }
 
     @Override
@@ -28,18 +36,13 @@ public class ChaseSoundInstance extends AbstractTickableSoundInstance {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) { stop(); return; }
 
-        StalkerEntity nearest = null;
         double best = Double.MAX_VALUE;
         for (StalkerEntity s : mc.level.getEntitiesOfClass(StalkerEntity.class,
                 mc.player.getBoundingBox().inflate(HEAR_DISTANCE))) {
-            double d = s.distanceToSqr(mc.player);
-            if (d < best) { best = d; nearest = s; }
+            best = Math.min(best, s.distanceToSqr(mc.player));
         }
-        if (nearest == null) { stop(); return; }
+        if (best == Double.MAX_VALUE) { stop(); return; }
 
-        float closeness = 1.0F - (float) Math.sqrt(best) / HEAR_DISTANCE;   // 0 далеко ... 1 рядом
-        closeness = Mth.clamp(closeness, 0.0F, 1.0F);
-        this.volume = Mth.clamp(closeness * closeness, MIN_VOLUME, 1.0F);   // квадрат — нарастает к концу
-        this.pitch = 1.0F;
+        this.volume = volumeFor(Math.sqrt(best));
     }
 }
