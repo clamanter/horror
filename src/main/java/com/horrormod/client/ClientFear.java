@@ -24,9 +24,9 @@ public class ClientFear {
     private static float shown = 0F;
 
     @Mod.EventBusSubscriber(modid = HorrorMod.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
-    public static class ModEvents {
+    public static class FearModEvents {
         @SubscribeEvent
-        public static void overlays(RegisterGuiOverlaysEvent e) {
+        public static void registerFearOverlay(RegisterGuiOverlaysEvent e) {
             e.registerAboveAll("fear", (gui, g, partialTick, sw, sh) -> render(g, sw, sh));
         }
     }

@@ -40,9 +40,9 @@ public class ClientScare {
     }
 
     @Mod.EventBusSubscriber(modid = HorrorMod.MODID, value = Dist.CLIENT)
-    public static class ForgeEvents {
+    public static class ScareForgeEvents {
         @SubscribeEvent
-        public static void tick(TickEvent.ClientTickEvent e) {
+        public static void onClientTickScare(TickEvent.ClientTickEvent e) {
             if (e.phase != TickEvent.Phase.END || ticksLeft <= 0) return;
             muteEverythingExceptScream();                // новые звуки (шаги, ветер) тоже глушим
             if (--ticksLeft == 0) {
@@ -52,9 +52,9 @@ public class ClientScare {
     }
 
     @Mod.EventBusSubscriber(modid = HorrorMod.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
-    public static class ModEvents {
+    public static class ScareModEvents {
         @SubscribeEvent
-        public static void overlays(RegisterGuiOverlaysEvent e) {
+        public static void registerScareOverlay(RegisterGuiOverlaysEvent e) {
             e.registerAboveAll("scare", (gui, g, partialTick, sw, sh) -> render(g, partialTick, sw, sh));
         }
     }

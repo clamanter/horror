@@ -4,7 +4,7 @@ license="All Rights Reserved"
 
 [[mods]]
 modId="horrormod"
-version="1.3.0"
+version="1.3.1"
 displayName="Horror Mod"
 description='''Horror mod: a stalker appears, chases the player and kills him.'''
 

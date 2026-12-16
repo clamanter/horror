@@ -16,15 +16,15 @@ public class ClientEvents {
     private static final Logger LOGGER = LogUtils.getLogger();
     /** Пока true — мод пишет в чат отладочные сообщения (версия мода и запуск музыки). Для релиза поставьте false. */
     public static final boolean DEBUG = true;
-    public static final String VERSION = "1.3";
+    public static final String VERSION = "1.3.1";
 
     private static ChaseSoundInstance chase;
     private static boolean announced;
 
     @Mod.EventBusSubscriber(modid = HorrorMod.MODID, value = Dist.CLIENT)
-    public static class ForgeEvents {
+    public static class MusicForgeEvents {
         @SubscribeEvent
-        public static void tick(TickEvent.ClientTickEvent e) {
+        public static void onClientTickMusic(TickEvent.ClientTickEvent e) {
             if (e.phase != TickEvent.Phase.END) return;
             Minecraft mc = Minecraft.getInstance();
             if (mc.player == null || mc.level == null) {
@@ -59,9 +59,9 @@ public class ClientEvents {
     }
 
     @Mod.EventBusSubscriber(modid = HorrorMod.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
-    public static class ModEvents {
+    public static class RendererModEvents {
         @SubscribeEvent
-        public static void renderers(EntityRenderersEvent.RegisterRenderers e) {
+        public static void registerRenderers(EntityRenderersEvent.RegisterRenderers e) {
             e.registerEntityRenderer(HorrorMod.STALKER.get(), StalkerRenderer::new);
         }
     }
