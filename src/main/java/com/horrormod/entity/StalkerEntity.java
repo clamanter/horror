@@ -75,6 +75,8 @@ public class StalkerEntity extends Monster {
     private int relocateCooldown = 0;
     /** Сколько тиков подряд монстр на виду и не нашёл укрытия (тогда не стоит столбом, а нападает). */
     private int noCoverTicks = 0;
+    /** Пауза между мощными прыжками через препятствия (тики). */
+    private int leapCooldown = 0;
     @Nullable
     private Vec3 lastPos;
     @Nullable
@@ -221,12 +223,47 @@ public class StalkerEntity extends Monster {
         if (direct) {
             this.getNavigation().stop();
             this.getMoveControl().setWantedPosition(sp.getX(), sp.getY(), sp.getZ(), speed);
-            // упёрся в препятствие или игрок выше — прыгаем
-            if (this.horizontalCollision || sp.getY() > this.getY() + 0.6D) this.getJumpControl().jump();
-        } else if (this.horizontalCollision) {
-            this.getJumpControl().jump();
         }
+        // не можем пройти препятствие (забор, стена, уступ, игрок выше) — перепрыгиваем
+        if (leapCooldown > 0) leapCooldown--;
+        tryLeap(sp, d);
         this.getLookControl().setLookAt(sp);
+    }
+
+    /** Сколько блоков подряд стоит впереди (от уровня ног), 0 — путь свободен. */
+    private int obstacleHeight(double dx, double dz) {
+        double x = this.getX() + dx * 0.8D, z = this.getZ() + dz * 0.8D;
+        int h = 0;
+        for (int i = 0; i < 5; i++) {
+            BlockPos pos = BlockPos.containing(x, this.getY() + i + 0.1D, z);
+            if (this.level().getBlockState(pos).getCollisionShape(this.level(), pos).isEmpty()) break;
+            h++;
+        }
+        return h;
+    }
+
+    /**
+     * Мощный прыжок вперёд-вверх, если впереди преграда, которую обычным шагом не взять.
+     * Высота прыжка подбирается по высоте преграды (до 4 блоков).
+     */
+    private void tryLeap(ServerPlayer sp, double d) {
+        if (leapCooldown > 0 || d <= 2.0D || !this.onGround()) return;
+        double dx = sp.getX() - this.getX(), dz = sp.getZ() - this.getZ();
+        double len = Math.sqrt(dx * dx + dz * dz);
+        if (len < 1.0E-4D) return;
+        dx /= len; dz /= len;
+
+        int h = obstacleHeight(dx, dz);
+        boolean blocked = h > 0 && (this.horizontalCollision || stuckTicks >= 5);
+        boolean playerAbove = this.horizontalCollision && sp.getY() > this.getY() + 1.0D && d < 10.0D;
+        if (!blocked && !playerAbove) return;
+
+        int hh = Math.max(h, playerAbove ? 2 : 1);
+        double vy = hh <= 1 ? 0.56D : hh == 2 ? 0.68D : hh == 3 ? 0.80D : 0.92D;
+        this.setDeltaMovement(dx * 0.30D, vy, dz * 0.30D);
+        this.hasImpulse = true;
+        this.getJumpControl().jump();
+        leapCooldown = 12;
     }
 
     /**

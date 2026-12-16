@@ -16,7 +16,7 @@ public class ClientEvents {
     private static final Logger LOGGER = LogUtils.getLogger();
     /** Пока true — мод пишет в чат отладочные сообщения (версия мода и запуск музыки). Для релиза поставьте false. */
     public static final boolean DEBUG = false;
-    public static final String VERSION = "1.4.0";
+    public static final String VERSION = "1.4.1";
 
     private static ChaseSoundInstance chase;
     private static boolean announced;

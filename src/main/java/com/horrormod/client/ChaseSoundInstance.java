@@ -47,8 +47,6 @@ public class ChaseSoundInstance extends AbstractTickableSoundInstance {
             if (dd < best) { best = dd; nearestVariant = s.getVariant(); }
         }
         if (best == Double.MAX_VALUE) { stop(); return; }
-        // ближайшим стал другой персонаж — этот звук гасим, ClientEvents запустит звук нового
-        if (nearestVariant != variant) { stop(); return; }
 
         this.volume = volumeFor(Math.sqrt(best));
     }
