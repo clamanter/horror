@@ -62,11 +62,13 @@ public class StalkerEntity extends Monster {
     private static final double RELOCATE_DIST = 45.0D;
     private static final EntityDataAccessor<Integer> VARIANT =
             SynchedEntityData.defineId(StalkerEntity.class, EntityDataSerializers.INT);
+    /** Бежит ли монстр за игроком сейчас (синхронизируется с клиентом — по нему играет музыка погони). */
+    private static final EntityDataAccessor<Boolean> CHASING =
+            SynchedEntityData.defineId(StalkerEntity.class, EntityDataSerializers.BOOLEAN);
 
     private ServerPlayer victim;
     private int scareTimer = -1;
 
-    private boolean chasing = false;
     private int seenTicks = 0;
     private int hideTimer = 0;
     private int stuckTicks = 0;
@@ -97,7 +99,11 @@ public class StalkerEntity extends Monster {
     protected void defineSynchedData() {
         super.defineSynchedData();
         this.entityData.define(VARIANT, 0);
+        this.entityData.define(CHASING, false);
     }
+
+    public boolean isChasing() { return this.entityData.get(CHASING); }
+    public void setChasing(boolean v) { this.entityData.set(CHASING, v); }
 
     public int getVariant() { return this.entityData.get(VARIANT); }
     public void setVariant(int v) { this.entityData.set(VARIANT, Math.floorMod(v, VARIANTS)); }
@@ -155,7 +161,7 @@ public class StalkerEntity extends Monster {
             return;
         }
 
-        if (chasing) {
+        if (isChasing()) {
             chaseLogic(sp);
         } else {
             hideLogic(sp);
@@ -170,7 +176,7 @@ public class StalkerEntity extends Monster {
 
         // потерял игрока — возвращается к пряткам
         if (d > LOSE_DIST) {
-            chasing = false; seenTicks = 0; hideTimer = 0;
+            setChasing(false); seenTicks = 0; hideTimer = 0;
             this.getNavigation().stop();
             return;
         }
@@ -226,11 +232,11 @@ public class StalkerEntity extends Monster {
 
     private void hideLogic(ServerPlayer sp) {
         double d = Math.sqrt(this.distanceToSqr(sp));
-        if (d < TRIGGER_DIST) { chasing = true; return; }
+        if (d < TRIGGER_DIST) { setChasing(true); return; }
 
         boolean seen = isSeenBy(sp);
         seenTicks = seen ? seenTicks + 1 : Math.max(0, seenTicks - 1);
-        if (seen && d < SPOT_DIST && seenTicks > SPOT_TICKS) { chasing = true; return; }
+        if (seen && d < SPOT_DIST && seenTicks > SPOT_TICKS) { setChasing(true); return; }
 
         if (seen) {
             // заметили — быстро прячемся за ближайшее укрытие

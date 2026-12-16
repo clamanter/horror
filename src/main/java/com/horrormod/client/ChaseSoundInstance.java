@@ -39,7 +39,7 @@ public class ChaseSoundInstance extends AbstractTickableSoundInstance {
         double best = Double.MAX_VALUE;
         for (StalkerEntity s : mc.level.getEntitiesOfClass(StalkerEntity.class,
                 mc.player.getBoundingBox().inflate(HEAR_DISTANCE))) {
-            best = Math.min(best, s.distanceToSqr(mc.player));
+            if (s.isChasing()) best = Math.min(best, s.distanceToSqr(mc.player));
         }
         if (best == Double.MAX_VALUE) { stop(); return; }
 
