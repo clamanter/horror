@@ -14,9 +14,9 @@ import org.slf4j.Logger;
 
 public class ClientEvents {
     private static final Logger LOGGER = LogUtils.getLogger();
-    /** Пока true — мод пишет в чат отладочные сообщения (версия мода и запуск музыки погони). */
+    /** Пока true — мод пишет в чат отладочные сообщения (версия мода и запуск музыки). Для релиза поставьте false. */
     public static final boolean DEBUG = true;
-    public static final String VERSION = "1.2";
+    public static final String VERSION = "1.3";
 
     private static ChaseSoundInstance chase;
     private static boolean announced;
@@ -27,30 +27,33 @@ public class ClientEvents {
         public static void tick(TickEvent.ClientTickEvent e) {
             if (e.phase != TickEvent.Phase.END) return;
             Minecraft mc = Minecraft.getInstance();
-            if (mc.player == null || mc.level == null) { chase = null; announced = false; return; }
+            if (mc.player == null || mc.level == null) {
+                chase = null; announced = false; ClientFear.nearestDist = Double.MAX_VALUE; return;
+            }
 
             if (DEBUG && !announced) {
                 announced = true;
                 mc.player.displayClientMessage(Component.literal("[HorrorMod " + VERSION + "] мод загружен"), false);
             }
 
-            if (chase != null && !mc.getSoundManager().isActive(chase)) chase = null;   // доиграл/остановлен
-            if (chase != null) return;
-
+            // расстояние до ближайшего монстра (для музыки и виньетки)
             double best = Double.MAX_VALUE;
             for (StalkerEntity s : mc.level.getEntitiesOfClass(StalkerEntity.class,
                     mc.player.getBoundingBox().inflate(ChaseSoundInstance.HEAR_DISTANCE))) {
-                if (s.isChasing()) best = Math.min(best, s.distanceToSqr(mc.player));
+                best = Math.min(best, s.distanceToSqr(mc.player));
             }
-            if (best == Double.MAX_VALUE) return;     // никто не гонится — тишина
+            ClientFear.nearestDist = best == Double.MAX_VALUE ? best : Math.sqrt(best);
 
-            double dist = Math.sqrt(best);
-            chase = new ChaseSoundInstance(ChaseSoundInstance.volumeFor(dist));
+            if (chase != null && !mc.getSoundManager().isActive(chase)) chase = null;   // доиграл/остановлен
+            if (chase != null || best == Double.MAX_VALUE || ClientScare.isActive()) return;
+
+            // музыка играет всегда, пока монстр рядом (до 64 блоков); громкость — по расстоянию
+            chase = new ChaseSoundInstance(ChaseSoundInstance.volumeFor(ClientFear.nearestDist));
             mc.getSoundManager().play(chase);
-            LOGGER.info("[horrormod] chase sound started, monster distance {}", dist);
+            LOGGER.info("[horrormod] music started, monster distance {}", ClientFear.nearestDist);
             if (DEBUG) {
                 mc.player.displayClientMessage(Component.literal(
-                        "[HorrorMod] музыка погони запущена, расстояние " + (int) dist + " блоков"), false);
+                        "[HorrorMod] музыка запущена, расстояние " + (int) ClientFear.nearestDist + " блоков"), false);
             }
         }
     }

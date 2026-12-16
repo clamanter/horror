@@ -36,14 +36,14 @@ import net.minecraftforge.network.PacketDistributor;
 
 public class StalkerEntity extends Monster {
     /** Сколько тиков длится скример до смерти (60 тиков = 3 секунды). */
-    public static final int SCARE_TICKS = 60;
+    public static final int SCARE_TICKS = 70;
     /** Через сколько тиков монстр исчезает, если никого не догнал (5 минут). */
     public static final int MAX_LIFETIME = 6000;
     /** С какого расстояния (в блоках) монстр "поймал" игрока. */
     public static final double CATCH_DISTANCE = 1.8D;
 
     /** Имена монстров = имена PNG-файлов. Порядок должен совпадать с Textures.W/H/WORLD_HEIGHT. */
-    public static final String[] NAMES = {"big_face", "boar_tree", "hamster", "kazakh", "nivea", "shirtless"};
+    public static final String[] NAMES = {"big_face", "boar_tree", "hamster", "kazakh", "nivea", "shirtless", "microwave", "cat", "blue_king"};
     public static final int VARIANTS = NAMES.length;
 
     /** Ближе этого расстояния (блоки) монстр выходит из укрытия и бежит за игроком. */
@@ -55,7 +55,7 @@ public class StalkerEntity extends Monster {
     public static final int APPROACH_INTERVAL = 140;
     private static final int COVER_SAMPLES = 28;
     /** Во время погони при прямой видимости монстр делает рывок: скорость x LUNGE_MULT. */
-    private static final double LUNGE_MULT = 1.15D;
+    private static final double LUNGE_MULT = 1.0D;
     /** Если игрок дальше (блоки) — монстр теряет его и снова прячется. */
     private static final double LOSE_DIST = 90.0D;
     /** Если монстр отстал дальше (блоки) или застрял — он телепортируется поближе к игроку (за укрытие). */
@@ -91,7 +91,7 @@ public class StalkerEntity extends Monster {
     public static AttributeSupplier.Builder createAttributes() {
         return Monster.createMonsterAttributes()
                 .add(Attributes.MAX_HEALTH, 20.0D)
-                .add(Attributes.MOVEMENT_SPEED, 0.31D)   // быстрее спринта игрока (рывок ещё быстрее)
+                .add(Attributes.MOVEMENT_SPEED, 0.40D)   // заметно быстрее спринта игрока
                 .add(Attributes.FOLLOW_RANGE, 96.0D);
     }
 
@@ -144,9 +144,10 @@ public class StalkerEntity extends Monster {
             }
             this.getNavigation().stop();
             this.getLookControl().setLookAt(victim);
-            if (++scareTimer >= SCARE_TICKS) {
-                victim.hurt(this.damageSources().genericKill(), Float.MAX_VALUE);
-                this.discard();
+            // игрока убивает пакет "скример закончился" от клиента (см. finishScare);
+            // это запасной вариант на случай, если пакет не дошёл
+            if (++scareTimer >= SCARE_TICKS + 40) {
+                finishScare(victim);
             }
             return;
         }
@@ -194,9 +195,15 @@ public class StalkerEntity extends Monster {
             if (relocate(sp)) { relocateCooldown = 200; stuckTicks = 0; return; }
         }
 
+        breakObstacles(sp);
+
         boolean los = this.hasLineOfSight(sp);
         double speed = (los && d < 20.0D) ? LUNGE_MULT : 1.0D;
-        if (los && d < 12.0D) {
+        if (stuckTicks >= 20) {
+            // застрял — идёт напролом по прямой, ломая всё на пути
+            this.getNavigation().stop();
+            this.getMoveControl().setWantedPosition(sp.getX(), sp.getY(), sp.getZ(), speed);
+        } else if (los && d < 12.0D) {
             // рядом и видит игрока — бежит напрямую, без пересчёта пути
             this.getNavigation().stop();
             this.getMoveControl().setWantedPosition(sp.getX(), sp.getY(), sp.getZ(), speed);
@@ -204,6 +211,27 @@ public class StalkerEntity extends Monster {
             this.getNavigation().moveTo(sp, speed);
         }
         this.getLookControl().setLookAt(sp);
+    }
+
+    /** Ломает блоки перед собой (на уровне ног и головы), чтобы не обходить и не перепрыгивать препятствия. */
+    private void breakObstacles(ServerPlayer sp) {
+        if (!net.minecraftforge.event.ForgeEventFactory.getMobGriefingEvent(this.level(), this)) return;   // gamerule mobGriefing
+        Vec3 mv = this.getDeltaMovement();
+        double dx = mv.x, dz = mv.z;
+        if (dx * dx + dz * dz < 0.0004D) { dx = sp.getX() - this.getX(); dz = sp.getZ() - this.getZ(); }
+        double len = Math.sqrt(dx * dx + dz * dz);
+        if (len < 1.0E-4D) return;
+        dx /= len; dz /= len;
+        for (double ahead : new double[]{0.6D, 1.2D, 1.8D}) {
+            for (int dy = 0; dy <= 1; dy++) {
+                BlockPos pos = BlockPos.containing(this.getX() + dx * ahead, this.getY() + dy + 0.1D, this.getZ() + dz * ahead);
+                net.minecraft.world.level.block.state.BlockState st = this.level().getBlockState(pos);
+                if (st.isAir() || !st.getFluidState().isEmpty()) continue;
+                if (st.getDestroySpeed(this.level(), pos) < 0.0F) continue;            // бедрок и т.п.
+                if (st.getCollisionShape(this.level(), pos).isEmpty()) continue;       // трава, цветы — не мешают
+                this.level().destroyBlock(pos, false, this);
+            }
+        }
     }
 
     /** Телепорт на 18-28 блоков от игрока в точку, которую он не видит. */
@@ -308,9 +336,18 @@ public class StalkerEntity extends Monster {
         this.victim = sp;
         this.scareTimer = 0;
         // игрок не может убежать во время скримера
-        sp.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, SCARE_TICKS + 10, 10, false, false));
-        sp.addEffect(new MobEffectInstance(MobEffects.JUMP, SCARE_TICKS + 10, 128, false, false));
+        sp.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, SCARE_TICKS + 60, 10, false, false));
+        sp.addEffect(new MobEffectInstance(MobEffects.JUMP, SCARE_TICKS + 60, 128, false, false));
         Network.CHANNEL.send(PacketDistributor.PLAYER.with(() -> sp), new ScarePacket(getVariant()));
+        // крик скримера (категория VOICE: клиент глушит все остальные категории на время скримера)
+        sp.playNotifySound(HorrorMod.SCREAM_SOUND.get(), SoundSource.VOICE, 1.0F, 1.0F);
+    }
+
+    /** Скример закончился: игрок умирает мгновенно, монстр исчезает. */
+    public void finishScare(ServerPlayer p) {
+        if (scareTimer < 0 || victim == null || victim != p) return;
+        victim.hurt(this.damageSources().genericKill(), Float.MAX_VALUE);
+        this.discard();
     }
 
     // Монстра нельзя убить (кроме команды /kill и пустоты)

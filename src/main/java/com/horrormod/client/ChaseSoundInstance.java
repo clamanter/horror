@@ -13,7 +13,7 @@ public class ChaseSoundInstance extends AbstractTickableSoundInstance {
     /** Дальше этого расстояния (блоки) звук не слышен вообще. */
     public static final float HEAR_DISTANCE = 64.0F;
     /** Тише этого звук не опускается, пока монстр в зоне слышимости. */
-    private static final float MIN_VOLUME = 0.08F;
+    private static final float MIN_VOLUME = 0.05F;
 
     public ChaseSoundInstance(float startVolume) {
         super(HorrorMod.CHASE_SOUND.get(), SoundSource.MASTER, SoundInstance.createUnseededRandom());
@@ -34,12 +34,12 @@ public class ChaseSoundInstance extends AbstractTickableSoundInstance {
     @Override
     public void tick() {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null) { stop(); return; }
+        if (mc.player == null || mc.level == null || ClientScare.isActive()) { stop(); return; }
 
         double best = Double.MAX_VALUE;
         for (StalkerEntity s : mc.level.getEntitiesOfClass(StalkerEntity.class,
                 mc.player.getBoundingBox().inflate(HEAR_DISTANCE))) {
-            if (s.isChasing()) best = Math.min(best, s.distanceToSqr(mc.player));
+            best = Math.min(best, s.distanceToSqr(mc.player));
         }
         if (best == Double.MAX_VALUE) { stop(); return; }
 

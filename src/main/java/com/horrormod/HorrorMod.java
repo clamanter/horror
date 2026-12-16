@@ -36,6 +36,10 @@ public class HorrorMod {
     public static final RegistryObject<SoundEvent> CHASE_SOUND = SOUNDS.register("chase",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "chase")));
 
+    /** Крик скримера. */
+    public static final RegistryObject<SoundEvent> SCREAM_SOUND = SOUNDS.register("scream",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "scream")));
+
     public HorrorMod() {
         IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
         ENTITIES.register(bus);

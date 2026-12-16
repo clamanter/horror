@@ -12,5 +12,6 @@ public class Network {
 
     public static void register() {
         CHANNEL.registerMessage(0, ScarePacket.class, ScarePacket::encode, ScarePacket::decode, ScarePacket::handle);
+        CHANNEL.registerMessage(1, ScareEndPacket.class, ScareEndPacket::encode, ScareEndPacket::decode, ScareEndPacket::handle);
     }
 }
