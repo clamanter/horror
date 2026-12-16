@@ -1,0 +1,4 @@
+{
+  "spawn": { "sounds": [ { "name": "horrormod:spawn", "stream": false } ] },
+  "chase": { "sounds": [ { "name": "horrormod:chase", "stream": false } ] }
+}
