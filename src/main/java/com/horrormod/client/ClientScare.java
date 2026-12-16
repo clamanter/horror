@@ -27,6 +27,10 @@ public class ClientScare {
         variant = Math.floorMod(v, Textures.NAMES.length);
         ticksLeft = StalkerEntity.SCARE_TICKS;
         muteEverythingExceptScream();
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null) {
+            mc.player.displayClientMessage(Phrases.chat(variant, Phrases.random(variant, RNG)), false);
+        }
     }
 
     /** Останавливает звуки всех категорий, кроме VOICE (там играет крик) и MASTER. */

@@ -43,7 +43,7 @@ public class StalkerEntity extends Monster {
     public static final double CATCH_DISTANCE = 1.8D;
 
     /** Имена монстров = имена PNG-файлов. Порядок должен совпадать с Textures.W/H/WORLD_HEIGHT. */
-    public static final String[] NAMES = {"big_face", "boar_tree", "hamster", "kazakh", "nivea", "shirtless", "microwave", "cat", "blue_king"};
+    public static final String[] NAMES = com.horrormod.Characters.NAMES;
     public static final int VARIANTS = NAMES.length;
 
     /** Ближе этого расстояния (блоки) монстр выходит из укрытия и бежит за игроком. */
@@ -73,6 +73,8 @@ public class StalkerEntity extends Monster {
     private int hideTimer = 0;
     private int stuckTicks = 0;
     private int relocateCooldown = 0;
+    /** Сколько тиков подряд монстр на виду и не нашёл укрытия (тогда не стоит столбом, а нападает). */
+    private int noCoverTicks = 0;
     @Nullable
     private Vec3 lastPos;
     @Nullable
@@ -177,61 +179,110 @@ public class StalkerEntity extends Monster {
 
         // потерял игрока — возвращается к пряткам
         if (d > LOSE_DIST) {
-            setChasing(false); seenTicks = 0; hideTimer = 0;
+            setChasing(false); seenTicks = 0; hideTimer = 0; noCoverTicks = 0;
             this.getNavigation().stop();
             return;
         }
 
         if (relocateCooldown > 0) relocateCooldown--;
 
-        // детектор застревания: за секунду почти не сдвинулся
-        if (this.tickCount % 20 == 0) {
-            if (lastPos != null && this.position().distanceToSqr(lastPos) < 1.0D && d > 4.0D) stuckTicks += 20;
+        // детектор застревания: проверяем каждые 5 тиков, сдвинулся ли монстр хотя бы на 0.3 блока
+        if (this.tickCount % 5 == 0) {
+            if (lastPos != null && this.position().distanceToSqr(lastPos) < 0.09D && d > 2.5D) stuckTicks += 5;
             else stuckTicks = 0;
             lastPos = this.position();
         }
-        // отстал или застрял — появляется ближе к игроку, вне поля зрения
-        if (relocateCooldown == 0 && (stuckTicks >= 60 || d > RELOCATE_DIST)) {
-            if (relocate(sp)) { relocateCooldown = 200; stuckTicks = 0; return; }
+
+        // сильно отстал — появляется ближе к игроку, вне поля зрения
+        if (relocateCooldown == 0 && d > RELOCATE_DIST) {
+            if (relocate(sp)) { relocateCooldown = 100; stuckTicks = 0; return; }
+        }
+        // долго стоит на месте (1.5 с) — ломаем всё вокруг и перескакиваем вперёд, а если не вышло — телепорт
+        if (stuckTicks >= 30) {
+            breakObstacles(sp, true);
+            if (relocateCooldown == 0 && stuckTicks >= 60 && relocate(sp)) {
+                relocateCooldown = 100; stuckTicks = 0; return;
+            }
+            if (hopTowards(sp)) { stuckTicks = 10; }
         }
 
-        breakObstacles(sp);
+        breakObstacles(sp, stuckTicks >= 10);
 
         boolean los = this.hasLineOfSight(sp);
         double speed = (los && d < 20.0D) ? LUNGE_MULT : 1.0D;
-        if (stuckTicks >= 20) {
-            // застрял — идёт напролом по прямой, ломая всё на пути
+        boolean direct = stuckTicks >= 10 || (los && d < 12.0D);
+
+        if (!direct && (this.tickCount % 3 == 0 || this.getNavigation().isDone())) {
+            // путь не нашёлся (игрок на башне, за стеной и т.п.) — идём напрямую, а не стоим
+            if (!this.getNavigation().moveTo(sp, speed)) direct = true;
+        }
+        if (!direct && this.getNavigation().isDone() && d > 2.0D) direct = true;   // путь кончился, а игрок далеко
+
+        if (direct) {
             this.getNavigation().stop();
             this.getMoveControl().setWantedPosition(sp.getX(), sp.getY(), sp.getZ(), speed);
-        } else if (los && d < 12.0D) {
-            // рядом и видит игрока — бежит напрямую, без пересчёта пути
-            this.getNavigation().stop();
-            this.getMoveControl().setWantedPosition(sp.getX(), sp.getY(), sp.getZ(), speed);
-        } else if (this.tickCount % 3 == 0 || this.getNavigation().isDone()) {
-            this.getNavigation().moveTo(sp, speed);
+            // упёрся в препятствие или игрок выше — прыгаем
+            if (this.horizontalCollision || sp.getY() > this.getY() + 0.6D) this.getJumpControl().jump();
+        } else if (this.horizontalCollision) {
+            this.getJumpControl().jump();
         }
         this.getLookControl().setLookAt(sp);
     }
 
-    /** Ломает блоки перед собой (на уровне ног и головы), чтобы не обходить и не перепрыгивать препятствия. */
-    private void breakObstacles(ServerPlayer sp) {
+    /**
+     * Ломает блоки на пути к игроку. Обычно — на уровне ног и головы на 3 шага вперёд;
+     * если застрял (wide=true) — ещё и над головой, по бокам и под ногами игрока выше нас.
+     */
+    private void breakObstacles(ServerPlayer sp, boolean wide) {
         if (!net.minecraftforge.event.ForgeEventFactory.getMobGriefingEvent(this.level(), this)) return;   // gamerule mobGriefing
-        Vec3 mv = this.getDeltaMovement();
-        double dx = mv.x, dz = mv.z;
-        if (dx * dx + dz * dz < 0.0004D) { dx = sp.getX() - this.getX(); dz = sp.getZ() - this.getZ(); }
+        // направление — на игрока (скорость может быть нулевой, когда мы стоим)
+        double dx = sp.getX() - this.getX(), dz = sp.getZ() - this.getZ();
         double len = Math.sqrt(dx * dx + dz * dz);
         if (len < 1.0E-4D) return;
         dx /= len; dz /= len;
+        double px = -dz, pz = dx;                       // перпендикуляр (для боковых блоков)
+        int maxDy = wide ? 2 : 1;
+        double[] sides = wide ? new double[]{0.0D, 0.6D, -0.6D} : new double[]{0.0D};
         for (double ahead : new double[]{0.6D, 1.2D, 1.8D}) {
-            for (int dy = 0; dy <= 1; dy++) {
-                BlockPos pos = BlockPos.containing(this.getX() + dx * ahead, this.getY() + dy + 0.1D, this.getZ() + dz * ahead);
-                net.minecraft.world.level.block.state.BlockState st = this.level().getBlockState(pos);
-                if (st.isAir() || !st.getFluidState().isEmpty()) continue;
-                if (st.getDestroySpeed(this.level(), pos) < 0.0F) continue;            // бедрок и т.п.
-                if (st.getCollisionShape(this.level(), pos).isEmpty()) continue;       // трава, цветы — не мешают
-                this.level().destroyBlock(pos, false, this);
+            for (double side : sides) {
+                for (int dy = 0; dy <= maxDy; dy++) {
+                    breakAt(this.getX() + dx * ahead + px * side, this.getY() + dy + 0.1D, this.getZ() + dz * ahead + pz * side);
+                }
             }
         }
+        // игрок заметно выше — пробиваем потолок над собой, чтобы выбраться вверх
+        if (wide && sp.getY() > this.getY() + 1.5D) {
+            breakAt(this.getX(), this.getY() + 2.1D, this.getZ());
+            breakAt(this.getX() + dx * 0.8D, this.getY() + 2.1D, this.getZ() + dz * 0.8D);
+        }
+    }
+
+    private void breakAt(double x, double y, double z) {
+        BlockPos pos = BlockPos.containing(x, y, z);
+        net.minecraft.world.level.block.state.BlockState st = this.level().getBlockState(pos);
+        if (st.isAir() || !st.getFluidState().isEmpty()) return;
+        if (st.getDestroySpeed(this.level(), pos) < 0.0F) return;             // бедрок и т.п.
+        if (st.getCollisionShape(this.level(), pos).isEmpty()) return;        // трава, цветы — не мешают
+        this.level().destroyBlock(pos, false, this);
+    }
+
+    /** Короткий скачок (телепорт на 2-4 блока) в сторону игрока, если там свободно. */
+    private boolean hopTowards(ServerPlayer sp) {
+        double dx = sp.getX() - this.getX(), dz = sp.getZ() - this.getZ();
+        double len = Math.sqrt(dx * dx + dz * dz);
+        if (len < 1.0E-4D) return false;
+        dx /= len; dz /= len;
+        for (double dist : new double[]{4.0D, 3.0D, 2.0D}) {
+            for (double dy : new double[]{0.0D, 1.0D, 2.0D}) {
+                double nx = this.getX() + dx * dist, ny = this.getY() + dy, nz = this.getZ() + dz * dist;
+                if (this.level().noCollision(this, this.getBoundingBox().move(nx - getX(), ny - getY(), nz - getZ()))) {
+                    this.moveTo(nx, ny, nz, this.getYRot(), this.getXRot());
+                    this.getNavigation().stop();
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** Телепорт на 18-28 блоков от игрока в точку, которую он не видит. */
@@ -250,7 +301,7 @@ public class StalkerEntity extends Monster {
             if (!lvl.noCollision(this, this.getBoundingBox().move(p.x - getX(), p.y - getY(), p.z - getZ()))) continue;
             this.moveTo(p.x, p.y, p.z, this.getYRot(), this.getXRot());
             this.getNavigation().stop();
-            lvl.playSound(null, p.x, p.y, p.z, HorrorMod.SPAWN_SOUND.get(), SoundSource.HOSTILE, 3.0F, 1.0F);
+            lvl.playSound(null, p.x, p.y, p.z, HorrorMod.spawnSound(getVariant()), SoundSource.HOSTILE, 3.0F, 1.0F);
             return true;
         }
         return false;
@@ -268,8 +319,14 @@ public class StalkerEntity extends Monster {
 
         if (seen) {
             // заметили — быстро прячемся за ближайшее укрытие
-            if (this.tickCount % 5 == 0) goToCover(sp, false);
+            if (this.tickCount % 5 == 0) {
+                if (goToCover(sp, false)) noCoverTicks = 0;
+                else noCoverTicks += 5;
+            }
+            // укрытия нет, а игрок смотрит — не стоим столбом, а нападаем
+            if (noCoverTicks >= 40) { noCoverTicks = 0; setChasing(true); return; }
         } else {
+            noCoverTicks = 0;
             // не видят — стоим за укрытием, время от времени перебегаем поближе
             if (++hideTimer > APPROACH_INTERVAL) {
                 hideTimer = 0;
@@ -299,7 +356,7 @@ public class StalkerEntity extends Monster {
      * Ищет укрытие рядом с монстром, которое не видно игроку, и бежит туда.
      * approach=true — укрытие должно быть ближе к игроку, чем сейчас (подкрадывается от дерева к дереву).
      */
-    private void goToCover(ServerPlayer sp, boolean approach) {
+    private boolean goToCover(ServerPlayer sp, boolean approach) {
         ServerLevel lvl = (ServerLevel) this.level();
         Vec3 eye = sp.getEyePosition();
         double curDist = Math.sqrt(this.distanceToSqr(sp));
@@ -329,7 +386,9 @@ public class StalkerEntity extends Monster {
         if (best != null) {
             this.cover = best;
             this.getNavigation().moveTo(best.x, best.y, best.z, 1.3D);
+            return true;
         }
+        return false;
     }
 
     private void startScare(ServerPlayer sp) {
@@ -340,7 +399,7 @@ public class StalkerEntity extends Monster {
         sp.addEffect(new MobEffectInstance(MobEffects.JUMP, SCARE_TICKS + 60, 128, false, false));
         Network.CHANNEL.send(PacketDistributor.PLAYER.with(() -> sp), new ScarePacket(getVariant()));
         // крик скримера (категория VOICE: клиент глушит все остальные категории на время скримера)
-        sp.playNotifySound(HorrorMod.SCREAM_SOUND.get(), SoundSource.VOICE, 1.0F, 1.0F);
+        sp.playNotifySound(HorrorMod.screamSound(getVariant()), SoundSource.VOICE, 1.0F, 1.0F);
     }
 
     /** Скример закончился: игрок умирает мгновенно, монстр исчезает. */

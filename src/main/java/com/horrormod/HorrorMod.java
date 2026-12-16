@@ -14,6 +14,9 @@ import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Mod(HorrorMod.MODID)
 public class HorrorMod {
     public static final String MODID = "horrormod";
@@ -39,6 +42,27 @@ public class HorrorMod {
     /** Крик скримера. */
     public static final RegistryObject<SoundEvent> SCREAM_SOUND = SOUNDS.register("scream",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "scream")));
+
+    /** Свои звуки у каждого персонажа (индекс = номер варианта). */
+    private static final List<RegistryObject<SoundEvent>> SPAWN_SOUNDS = new ArrayList<>();
+    private static final List<RegistryObject<SoundEvent>> CHASE_SOUNDS = new ArrayList<>();
+    private static final List<RegistryObject<SoundEvent>> SCREAM_SOUNDS = new ArrayList<>();
+
+    static {
+        for (String n : Characters.NAMES) {
+            SPAWN_SOUNDS.add(sound("spawn_" + n));
+            CHASE_SOUNDS.add(sound("chase_" + n));
+            SCREAM_SOUNDS.add(sound("scream_" + n));
+        }
+    }
+
+    private static RegistryObject<SoundEvent> sound(String id) {
+        return SOUNDS.register(id, () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, id)));
+    }
+
+    public static SoundEvent spawnSound(int variant) { return SPAWN_SOUNDS.get(Math.floorMod(variant, SPAWN_SOUNDS.size())).get(); }
+    public static SoundEvent chaseSound(int variant) { return CHASE_SOUNDS.get(Math.floorMod(variant, CHASE_SOUNDS.size())).get(); }
+    public static SoundEvent screamSound(int variant) { return SCREAM_SOUNDS.get(Math.floorMod(variant, SCREAM_SOUNDS.size())).get(); }
 
     public HorrorMod() {
         IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();

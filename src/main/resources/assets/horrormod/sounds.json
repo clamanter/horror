@@ -1,5 +1,242 @@
 {
-  "spawn":  { "sounds": [ { "name": "horrormod:spawn",  "stream": false } ] },
-  "chase":  { "sounds": [ { "name": "horrormod:chase",  "stream": false } ] },
-  "scream": { "sounds": [ { "name": "horrormod:scream", "stream": false } ] }
+  "spawn": {
+    "sounds": [
+      {
+        "name": "horrormod:spawn",
+        "stream": false
+      }
+    ]
+  },
+  "chase": {
+    "sounds": [
+      {
+        "name": "horrormod:chase",
+        "stream": false
+      }
+    ]
+  },
+  "scream": {
+    "sounds": [
+      {
+        "name": "horrormod:scream",
+        "stream": false
+      }
+    ]
+  },
+  "spawn_big_face": {
+    "sounds": [
+      {
+        "name": "horrormod:spawn_big_face",
+        "stream": false
+      }
+    ]
+  },
+  "chase_big_face": {
+    "sounds": [
+      {
+        "name": "horrormod:chase_big_face",
+        "stream": false
+      }
+    ]
+  },
+  "scream_big_face": {
+    "sounds": [
+      {
+        "name": "horrormod:scream_big_face",
+        "stream": false
+      }
+    ]
+  },
+  "spawn_boar_tree": {
+    "sounds": [
+      {
+        "name": "horrormod:spawn_boar_tree",
+        "stream": false
+      }
+    ]
+  },
+  "chase_boar_tree": {
+    "sounds": [
+      {
+        "name": "horrormod:chase_boar_tree",
+        "stream": false
+      }
+    ]
+  },
+  "scream_boar_tree": {
+    "sounds": [
+      {
+        "name": "horrormod:scream_boar_tree",
+        "stream": false
+      }
+    ]
+  },
+  "spawn_hamster": {
+    "sounds": [
+      {
+        "name": "horrormod:spawn_hamster",
+        "stream": false
+      }
+    ]
+  },
+  "chase_hamster": {
+    "sounds": [
+      {
+        "name": "horrormod:chase_hamster",
+        "stream": false
+      }
+    ]
+  },
+  "scream_hamster": {
+    "sounds": [
+      {
+        "name": "horrormod:scream_hamster",
+        "stream": false
+      }
+    ]
+  },
+  "spawn_kazakh": {
+    "sounds": [
+      {
+        "name": "horrormod:spawn_kazakh",
+        "stream": false
+      }
+    ]
+  },
+  "chase_kazakh": {
+    "sounds": [
+      {
+        "name": "horrormod:chase_kazakh",
+        "stream": false
+      }
+    ]
+  },
+  "scream_kazakh": {
+    "sounds": [
+      {
+        "name": "horrormod:scream_kazakh",
+        "stream": false
+      }
+    ]
+  },
+  "spawn_nivea": {
+    "sounds": [
+      {
+        "name": "horrormod:spawn_nivea",
+        "stream": false
+      }
+    ]
+  },
+  "chase_nivea": {
+    "sounds": [
+      {
+        "name": "horrormod:chase_nivea",
+        "stream": false
+      }
+    ]
+  },
+  "scream_nivea": {
+    "sounds": [
+      {
+        "name": "horrormod:scream_nivea",
+        "stream": false
+      }
+    ]
+  },
+  "spawn_shirtless": {
+    "sounds": [
+      {
+        "name": "horrormod:spawn_shirtless",
+        "stream": false
+      }
+    ]
+  },
+  "chase_shirtless": {
+    "sounds": [
+      {
+        "name": "horrormod:chase_shirtless",
+        "stream": false
+      }
+    ]
+  },
+  "scream_shirtless": {
+    "sounds": [
+      {
+        "name": "horrormod:scream_shirtless",
+        "stream": false
+      }
+    ]
+  },
+  "spawn_microwave": {
+    "sounds": [
+      {
+        "name": "horrormod:spawn_microwave",
+        "stream": false
+      }
+    ]
+  },
+  "chase_microwave": {
+    "sounds": [
+      {
+        "name": "horrormod:chase_microwave",
+        "stream": false
+      }
+    ]
+  },
+  "scream_microwave": {
+    "sounds": [
+      {
+        "name": "horrormod:scream_microwave",
+        "stream": false
+      }
+    ]
+  },
+  "spawn_cat": {
+    "sounds": [
+      {
+        "name": "horrormod:spawn_cat",
+        "stream": false
+      }
+    ]
+  },
+  "chase_cat": {
+    "sounds": [
+      {
+        "name": "horrormod:chase_cat",
+        "stream": false
+      }
+    ]
+  },
+  "scream_cat": {
+    "sounds": [
+      {
+        "name": "horrormod:scream_cat",
+        "stream": false
+      }
+    ]
+  },
+  "spawn_blue_king": {
+    "sounds": [
+      {
+        "name": "horrormod:spawn_blue_king",
+        "stream": false
+      }
+    ]
+  },
+  "chase_blue_king": {
+    "sounds": [
+      {
+        "name": "horrormod:chase_blue_king",
+        "stream": false
+      }
+    ]
+  },
+  "scream_blue_king": {
+    "sounds": [
+      {
+        "name": "horrormod:scream_blue_king",
+        "stream": false
+      }
+    ]
+  }
 }

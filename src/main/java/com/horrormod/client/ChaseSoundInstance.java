@@ -15,8 +15,11 @@ public class ChaseSoundInstance extends AbstractTickableSoundInstance {
     /** Тише этого звук не опускается, пока монстр в зоне слышимости. */
     private static final float MIN_VOLUME = 0.05F;
 
-    public ChaseSoundInstance(float startVolume) {
-        super(HorrorMod.CHASE_SOUND.get(), SoundSource.MASTER, SoundInstance.createUnseededRandom());
+    private final int variant;
+
+    public ChaseSoundInstance(float startVolume, int variant) {
+        super(HorrorMod.chaseSound(variant), SoundSource.MASTER, SoundInstance.createUnseededRandom());
+        this.variant = variant;
         this.looping = true;
         this.delay = 0;
         this.volume = startVolume;
@@ -37,11 +40,15 @@ public class ChaseSoundInstance extends AbstractTickableSoundInstance {
         if (mc.player == null || mc.level == null || ClientScare.isActive()) { stop(); return; }
 
         double best = Double.MAX_VALUE;
+        int nearestVariant = variant;
         for (StalkerEntity s : mc.level.getEntitiesOfClass(StalkerEntity.class,
                 mc.player.getBoundingBox().inflate(HEAR_DISTANCE))) {
-            best = Math.min(best, s.distanceToSqr(mc.player));
+            double dd = s.distanceToSqr(mc.player);
+            if (dd < best) { best = dd; nearestVariant = s.getVariant(); }
         }
         if (best == Double.MAX_VALUE) { stop(); return; }
+        // ближайшим стал другой персонаж — этот звук гасим, ClientEvents запустит звук нового
+        if (nearestVariant != variant) { stop(); return; }
 
         this.volume = volumeFor(Math.sqrt(best));
     }

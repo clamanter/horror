@@ -60,7 +60,7 @@ public class SpawnHandler {
 
         // звук появления (teleport), слышно примерно на 64 блока
         level.playSound(null, mob.getX(), mob.getY(), mob.getZ(),
-                HorrorMod.SPAWN_SOUND.get(), SoundSource.HOSTILE, 4.0F, 1.0F);
+                HorrorMod.spawnSound(mob.getVariant()), SoundSource.HOSTILE, 4.0F, 1.0F);
         return true;
     }
 
